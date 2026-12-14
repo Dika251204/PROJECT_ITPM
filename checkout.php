@@ -1,47 +1,8 @@
 <?php
-
-session_start();
-
-include "koneksi.php";
-
-if (!isset($_SESSION['id_user'])) {
-    header("Location: auth/login.php");
-    exit;
-}
-
-$id_user = $_SESSION['id_user'];
-
-$query = mysqli_query($conn, "
-    select
-        keranjang.id_keranjang,
-        keranjang.id_produk,
-        keranjang.jumlah,
-        produk.nama_produk,
-        produk.harga,
-        produk.stok
-    from keranjang
-    join produk
-        on keranjang.id_produk = produk.id_produk
-    where keranjang.id_user = '$id_user'
-");
-
-if (mysqli_num_rows($query) == 0) {
-    die("keranjang masih kosong");
-}
-
-$total = 0;
-
-$data_keranjang = [];
-
-while ($item = mysqli_fetch_assoc($query)) {
-
-    $subtotal = $item['harga'] * $item['jumlah'];
-
-    $total = $total + $subtotal;
-
-    $data_keranjang[] = $item;
-}
-
+require_once __DIR__.'/api/ecommerce/cart_service.php';
+$actor=cartFormActor();
+$cart=cartSnapshot($actor);
+$total=$cart['total'];
 ?>
 
 <!DOCTYPE html>
@@ -64,22 +25,23 @@ while ($item = mysqli_fetch_assoc($query)) {
 
 <p>
     nama:
-    <?php echo $_SESSION['nama']; ?>
+    <?= htmlspecialchars($actor['nama'], ENT_QUOTES, 'UTF-8') ?>
 </p>
 
 <hr>
 
 <h2>pesanan</h2>
+<?php if (!$cart['items']) { ?><p>Keranjang masih kosong.</p><a href="produk.php">lihat produk</a><?php exit; } ?>
 
-<?php foreach ($data_keranjang as $item) { ?>
+<?php foreach ($cart['items'] as $item) { ?>
 
     <?php
-    $subtotal = $item['harga'] * $item['jumlah'];
+    $subtotal = $item['subtotal'];
     ?>
 
     <p>
         <strong>
-            <?php echo $item['nama_produk']; ?>
+            <?= htmlspecialchars($item['nama_produk'], ENT_QUOTES, 'UTF-8') ?>
         </strong>
     </p>
 
@@ -90,12 +52,12 @@ while ($item = mysqli_fetch_assoc($query)) {
 
     <p>
         harga:
-        rp <?php echo number_format($item['harga'], 0, ',', '.'); ?>
+        rp <?php echo number_format($item['harga'], 2, ',', '.'); ?>
     </p>
 
     <p>
         subtotal:
-        rp <?php echo number_format($subtotal, 0, ',', '.'); ?>
+        rp <?php echo number_format($subtotal, 2, ',', '.'); ?>
     </p>
 
     <hr>
@@ -104,18 +66,16 @@ while ($item = mysqli_fetch_assoc($query)) {
 
 <h2>
     total pembayaran:
-    rp <?php echo number_format($total, 0, ',', '.'); ?>
+    rp <?php echo number_format($total, 2, ',', '.'); ?>
 </h2>
 
 <br>
 
 <form action="proses_checkout.php" method="post">
 
-    <input
-        type="hidden"
-        name="total_harga"
-        value="<?php echo $total; ?>"
-    >
+    <input type="hidden" name="csrf_token" value="<?= cartFormToken() ?>">
+    <p>Biaya pengiriman (sementara): Rp0,00</p>
+    <label>Alamat pengiriman<br><textarea name="alamat_pengiriman" required maxlength="1000"></textarea></label><br>
 
     <button type="submit">
         buat pesanan

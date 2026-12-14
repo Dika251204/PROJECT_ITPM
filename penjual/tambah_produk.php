@@ -1,20 +1,7 @@
 <?php
-session_start();
-include "../koneksi.php";
-
-// cek login
-if (!isset($_SESSION['id_user'])) {
-    header("Location: ../auth/login.php");
-    exit;
-}
-
-// cek role penjual
-if ($_SESSION['role'] != 'penjual') {
-    echo "Akses ditolak";
-    exit;
-}
-
-// ambil kategori
+require_once __DIR__.'/../api/ecommerce/catalog_service.php';
+$actor=catalogWebActor('penjual');
+$conn=apiDatabase();
 $query = mysqli_query($conn, "SELECT * FROM kategori ORDER BY nama_kategori");
 ?>
 
@@ -30,6 +17,7 @@ $query = mysqli_query($conn, "SELECT * FROM kategori ORDER BY nama_kategori");
 
     <form action="proses_tambah_produk.php" method="POST"
           enctype="multipart/form-data">
+    <?= catalogHidden() ?>
 
         <label>Nama Produk</label><br>
         <input type="text" name="nama_produk" required>

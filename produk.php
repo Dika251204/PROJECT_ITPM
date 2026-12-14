@@ -4,6 +4,7 @@ include "koneksi.php";
 
 $query = mysqli_query($conn, "
     select * from produk
+    where status = 'disetujui'
     order by id_produk desc
 ");
 

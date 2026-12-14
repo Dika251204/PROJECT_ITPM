@@ -1,15 +1,7 @@
 <?php
-session_start();
-include "../koneksi.php";
-
-if (!isset($_SESSION['id_user'])) {
-    header("Location: ../auth/login.php");
-    exit;
-}
-
-if ($_SESSION['role'] != 'admin') {
-    die("akses ditolak");
-}
+require_once __DIR__.'/../api/ecommerce/catalog_service.php';
+$actor=catalogWebActor('admin');
+$conn=apiDatabase();
 
 // menghitung data
 $total_produk = mysqli_fetch_assoc(
@@ -47,6 +39,7 @@ $produk_menunggu = mysqli_fetch_assoc(
     <a href="pesanan.php">pesanan</a> |
     <a href="produk.php">produk</a> |
     <a href="kategori.php">kategori</a> |
+    <a href="users.php">pengguna</a> |
     <a href="produk_masuk.php">produk masuk</a> |
     <a href="../index.php">lihat website</a> |
     <a href="../auth/logout.php">logout</a>
@@ -92,6 +85,7 @@ $produk_menunggu = mysqli_fetch_assoc(
     <li><a href="produk.php">Kelola Produk</a></li>
     <li><a href="produk_masuk.php">Persetujuan Produk</a></li>
     <li><a href="kategori.php">Kelola Kategori</a></li>
+    <li><a href="users.php">Kelola Pengguna</a></li>
     <li><a href="../index.php">Lihat Website</a></li>
     <li><a href="../auth/logout.php">Logout</a></li>
 </ul>

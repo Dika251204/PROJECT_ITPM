@@ -1,11 +1,7 @@
 <?php
-session_start();
-include "../koneksi.php";
-
-if (!isset($_SESSION['role']) || $_SESSION['role'] != 'admin') {
-    die("Akses ditolak!");
-}
-
+require_once __DIR__.'/../api/ecommerce/catalog_service.php';
+$actor=catalogWebActor('admin');
+$conn=apiDatabase();
 if (!isset($_GET['id'])) {
     die("ID kategori tidak ditemukan!");
 }
@@ -35,6 +31,7 @@ if (!$kategori) {
 <h2>Edit Kategori</h2>
 
 <form action="proses_edit_kategori.php" method="POST">
+    <?= catalogHidden() ?>
     <input type="hidden" name="id_kategori"
            value="<?= $kategori['id_kategori']; ?>">
 

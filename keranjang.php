@@ -1,30 +1,8 @@
 <?php
-
-session_start();
-
-include "koneksi.php";
-
-if (!isset($_SESSION['id_user'])) {
-    header("Location: auth/login.php");
-    exit;
-}
-
-$id_user = $_SESSION['id_user'];
-
-$query = mysqli_query($conn, "
-    select
-        keranjang.id_keranjang,
-        produk.nama_produk,
-        produk.harga,
-        produk.stok,
-        keranjang.jumlah
-    from keranjang
-    join produk
-        on keranjang.id_produk = produk.id_produk
-    where keranjang.id_user = '$id_user'
-    order by keranjang.id_keranjang desc
-");
-
+require_once __DIR__.'/api/ecommerce/cart_service.php';
+$actor=cartFormActor();
+$cart=cartSnapshot($actor);
+$total=$cart['total'];
 ?>
 
 <!DOCTYPE html>
@@ -46,10 +24,10 @@ $query = mysqli_query($conn, "
 <h1>keranjang belanja</h1>
 
 <p>
-    selamat datang, <?php echo $_SESSION['nama']; ?>
+    selamat datang, <?= htmlspecialchars($actor['nama'], ENT_QUOTES, 'UTF-8') ?>
 </p>
 
-<?php if (mysqli_num_rows($query) == 0) { ?>
+<?php if (empty($cart['items'])) { ?>
 
     <p>keranjang masih kosong.</p>
 
@@ -57,48 +35,54 @@ $query = mysqli_query($conn, "
 
 <?php } else { ?>
 
-    <?php $total = 0; ?>
 
-    <?php while ($item = mysqli_fetch_assoc($query)) { ?>
+
+    <?php foreach ($cart['items'] as $item) { ?>
 
         <?php
-        $subtotal = $item['harga'] * $item['jumlah'];
-        $total = $total + $subtotal;
+        $subtotal = $item['subtotal'];
         ?>
 
         <div>
 
             <h3>
-                <?php echo $item['nama_produk']; ?>
+                <?= htmlspecialchars($item['nama_produk'], ENT_QUOTES, 'UTF-8') ?>
             </h3>
 
             <p>
                 harga:
-                rp <?php echo number_format($item['harga'], 0, ',', '.'); ?>
+                rp <?php echo number_format($item['harga'], 2, ',', '.'); ?>
             </p>
 
+            <?php if ($item['status'] !== 'disetujui' || $item['jumlah'] > $item['stok']) { ?><p>Produk tidak tersedia atau stok kurang. Sesuaikan keranjang.</p><?php } ?>
             <p>
                 jumlah:
             </p>
 
-            <a href="update_keranjang.php?id=<?php echo $item['id_keranjang']; ?>&aksi=kurang">
-                -
-            </a>
+            <form method="post" action="update_keranjang.php" style="display:inline">
+<input type="hidden" name="csrf_token" value="<?= cartFormToken() ?>">
+<input type="hidden" name="id" value="<?= (int)$item['id_detail_keranjang'] ?>"><input type="hidden" name="aksi" value="kurang">
+<button type="submit">-</button>
+</form>
 
             <?php echo $item['jumlah']; ?>
 
-            <a href="update_keranjang.php?id=<?php echo $item['id_keranjang']; ?>&aksi=tambah">
-                +
-            </a>
+            <form method="post" action="update_keranjang.php" style="display:inline">
+<input type="hidden" name="csrf_token" value="<?= cartFormToken() ?>">
+<input type="hidden" name="id" value="<?= (int)$item['id_detail_keranjang'] ?>"><input type="hidden" name="aksi" value="tambah">
+<button type="submit">+</button>
+</form>
 
             <p>
                 subtotal:
-                rp <?php echo number_format($subtotal, 0, ',', '.'); ?>
+                rp <?php echo number_format($subtotal, 2, ',', '.'); ?>
             </p>
 
-            <a href="hapus_keranjang.php?id=<?php echo $item['id_keranjang']; ?>">
-                hapus
-            </a>
+            <form method="post" action="hapus_keranjang.php" style="display:inline">
+<input type="hidden" name="csrf_token" value="<?= cartFormToken() ?>">
+<input type="hidden" name="id" value="<?= (int)$item['id_detail_keranjang'] ?>">
+<button type="submit">hapus</button>
+</form>
 
         </div>
 
@@ -108,7 +92,7 @@ $query = mysqli_query($conn, "
 
     <h2>
         total:
-        rp <?php echo number_format($total, 0, ',', '.'); ?>
+        rp <?php echo number_format($total, 2, ',', '.'); ?>
     </h2>
 
     <br>

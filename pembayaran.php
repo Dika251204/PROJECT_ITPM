@@ -1,4 +1,7 @@
-%%html
+<?php
+require_once __DIR__.'/api/ecommerce/order_service.php';
+try{$actor=orderWebActor('user','auth/login.php');$order=orderDetail($actor,catalogId($_GET['id']??null));if($order['status']!=='menunggu'||($order['payments']&&$order['payments'][0]['status_pembayaran']!=='ditolak'))catalogError('Pesanan tidak dapat dibayar',409);}catch(Throwable $e){authFormError($e);}
+?>
 
 <!DOCTYPE html>
 <html lang="id">
@@ -329,19 +332,19 @@
 
         <nav>
 
-            <a href="#">
+            <a href="index.php">
                 Home
             </a>
 
-            <a href="#">
+            <a href="produk.php">
                 Merchandise
             </a>
 
-            <a href="#">
+            <a href="user/pesanan.php">
                 Tracking
             </a>
 
-            <a href="#">
+            <a href="user/index.php">
                 Profile
             </a>
 
@@ -365,7 +368,7 @@
         </h1>
 
         <p class="order-number">
-            Pesanan #CM001
+            Pesanan #<?= (int)$order['id_pesanan'] ?>
         </p>
 
 
@@ -376,7 +379,7 @@
             Total Pembayaran
 
             <strong>
-                Rp 345.000
+                Rp <?= number_format((float)$order['total_harga'],2,',','.') ?>
             </strong>
 
         </div>
@@ -384,7 +387,9 @@
 
         <!-- FORM PEMBAYARAN -->
 
-        <form id="paymentForm">
+        <form id="paymentForm" action="proses_pembayaran.php" method="post" enctype="multipart/form-data">
+<?= catalogHidden() ?>
+<input type="hidden" name="id_pesanan" value="<?= (int)$order['id_pesanan'] ?>">
 
 
             <div class="form-group">
@@ -394,27 +399,25 @@
                 </label>
 
                 <select
-                    id="metode"
+                    id="metode" name="metode_pembayaran"
                     required>
 
                     <option value="">
                         -- Pilih Pembayaran --
                     </option>
 
-                    <option value="Transfer Bank">
+                    <option value="transfer bank">
                         Transfer Bank
                     </option>
 
-                    <option value="QRIS">
+                    <option value="qris">
                         QRIS
                     </option>
 
-                    <option value="E-Wallet">
-                        E-Wallet
-                    </option>
 
-                    <option value="COD">
-                        COD
+
+                    <option value="cash">
+                        Cash
                     </option>
 
                 </select>
@@ -422,6 +425,8 @@
             </div>
 
 
+            <div class="form-group"><label>Bukti pembayaran (wajib transfer bank/QRIS)</label><input type="file" name="bukti_pembayaran" accept="image/jpeg,image/png,image/webp"></div>
+            <p>Pembayaran manual, menunggu verifikasi admin.</p>
             <button
                 type="submit"
                 class="btn-primary">
@@ -459,48 +464,7 @@
 </footer>
 
 
-<script>
 
-    document.getElementById("paymentForm")
-        .addEventListener("submit", function(event) {
-
-            event.preventDefault();
-
-
-            let metode =
-                document.getElementById("metode").value;
-
-
-            let success =
-                document.getElementById("successMessage");
-
-
-            if (metode === "") {
-
-                alert(
-                    "Silakan pilih metode pembayaran."
-                );
-
-                return;
-
-            }
-
-
-            success.innerHTML =
-                "Pembayaran berhasil dikonfirmasi menggunakan <b>"
-                + metode +
-                "</b>.";
-
-
-            success.style.display = "block";
-
-
-            document.getElementById("paymentForm")
-                .reset();
-
-        });
-
-</script>
 
 
 </body>
