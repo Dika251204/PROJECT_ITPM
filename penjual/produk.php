@@ -1,16 +1,7 @@
 <?php
-session_start();
-include "../koneksi.php";
-
-if (!isset($_SESSION['id_user'])) {
-    header("Location: ../auth/login.php");
-    exit;
-}
-
-if ($_SESSION['role'] != 'penjual') {
-    die("Akses ditolak");
-}
-
+require_once __DIR__.'/../api/ecommerce/catalog_service.php';
+$actor=catalogWebActor('penjual');
+$conn=apiDatabase();
 $id_penjual = $_SESSION['id_user'];
 
 $query = mysqli_prepare($conn, 

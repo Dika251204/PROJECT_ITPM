@@ -1,44 +1,9 @@
 <?php
-
-session_start();
-
-include "../koneksi.php";
-
-if (!isset($_SESSION['id_user'])) {
-    header("Location: ../auth/login.php");
-    exit;
-}
-
-if ($_SESSION['role'] != 'admin') {
-    echo "akses ditolak";
-    exit;
-}
-
-if (!isset($_GET['id'])) {
-    header("Location: produk.php");
-    exit;
-}
-
-$id_produk = $_GET['id'];
-
-$query = mysqli_query($conn, "
-    select *
-    from produk
-    where id_produk = '$id_produk'
-");
-
-$produk = mysqli_fetch_assoc($query);
-
-if (!$produk) {
-    die("produk tidak ditemukan");
-}
-
-$query_kategori = mysqli_query($conn, "
-    select *
-    from kategori
-    order by nama_kategori asc
-");
-
+require_once __DIR__.'/../api/ecommerce/catalog_service.php';
+$actor=catalogWebActor('admin');
+$conn=apiDatabase();
+try { $produk=productGet(catalogId($_GET['id']??null),$actor); } catch(AuthInputError $e){ authFormError($e); }
+$query_kategori=catalogQuery('SELECT * FROM kategori ORDER BY nama_kategori');
 ?>
 
 <!DOCTYPE html>
@@ -65,7 +30,8 @@ $query_kategori = mysqli_query($conn, "
 
 <h1>edit produk</h1>
 
-<form action="proses_edit_produk.php" method="post">
+<form action="proses_edit_produk.php" method="post" enctype="multipart/form-data">
+    <?= catalogHidden() ?>
 
     <input
         type="hidden"
@@ -89,7 +55,7 @@ $query_kategori = mysqli_query($conn, "
                 }
                 ?>
             >
-                <?php echo $kategori['nama_kategori']; ?>
+                <?php echo htmlspecialchars($kategori['nama_kategori'], ENT_QUOTES, 'UTF-8'); ?>
             </option>
 
         <?php } ?>
@@ -105,7 +71,7 @@ $query_kategori = mysqli_query($conn, "
     <input
         type="text"
         name="nama_produk"
-        value="<?php echo $produk['nama_produk']; ?>"
+        value="<?php echo htmlspecialchars($produk['nama_produk'], ENT_QUOTES, 'UTF-8'); ?>"
         required
     >
 
@@ -119,7 +85,7 @@ $query_kategori = mysqli_query($conn, "
         name="deskripsi"
         rows="5"
         cols="40"
-    ><?php echo $produk['deskripsi']; ?></textarea>
+    ><?php echo htmlspecialchars($produk['deskripsi'], ENT_QUOTES, 'UTF-8'); ?></textarea>
 
     <br><br>
 
@@ -151,14 +117,13 @@ $query_kategori = mysqli_query($conn, "
 
     <br><br>
 
-    <label>nama file gambar</label>
+    <label>gambar baru (opsional)</label>
 
     <br>
 
     <input
-        type="text"
-        name="gambar"
-        value="<?php echo $produk['gambar']; ?>"
+        type="file"
+        name="gambar" accept="image/jpeg,image/png,image/webp"
     >
 
     <br><br>

@@ -1,51 +1,6 @@
 <?php
-
-session_start();
-
-include "koneksi.php";
-
-if (!isset($_SESSION['id_user'])) {
-    header("Location: auth/login.php");
-    exit;
-}
-
-$id_user = $_SESSION['id_user'];
-
-if (!isset($_GET['id'])) {
-    header("Location: user/pesanan.php");
-    exit;
-}
-
-$id_pesanan = $_GET['id'];
-
-$query = mysqli_query($conn, "
-    select
-        pesanan.id_pesanan,
-        pesanan.tanggal_pesanan,
-        pesanan.total_harga,
-        pesanan.status
-    from pesanan
-    where pesanan.id_pesanan = '$id_pesanan'
-    and pesanan.id_user = '$id_user'
-");
-
-$pesanan = mysqli_fetch_assoc($query);
-
-if (!$pesanan) {
-    die("pesanan tidak ditemukan");
-}
-
-$detail = mysqli_query($conn, "
-    select
-        detail_pesanan.jumlah,
-        detail_pesanan.harga,
-        produk.nama_produk
-    from detail_pesanan
-    join produk
-        on detail_pesanan.id_produk = produk.id_produk
-    where detail_pesanan.id_pesanan = '$id_pesanan'
-");
-
+require_once __DIR__.'/api/ecommerce/order_service.php';
+try{$actor=orderWebActor('user','auth/login.php');if(!isset($_GET['id'])){header('Location: user/pesanan.php');exit;}$pesanan=orderDetail($actor,catalogId($_GET['id']));$detail=$pesanan['items'];}catch(Throwable $e){authFormError($e);}
 ?>
 
 <!DOCTYPE html>
@@ -86,7 +41,7 @@ $detail = mysqli_query($conn, "
 <p>
     status:
     <strong>
-        <?php echo $pesanan['status']; ?>
+        <?php echo orderEsc($pesanan['status']); ?>
     </strong>
 </p>
 
@@ -94,7 +49,7 @@ $detail = mysqli_query($conn, "
 
 <h2>detail pesanan</h2>
 
-<?php while ($item = mysqli_fetch_assoc($detail)) { ?>
+<?php foreach ($detail as $item) { ?>
 
     <?php
 
@@ -103,7 +58,7 @@ $detail = mysqli_query($conn, "
     ?>
 
     <h3>
-        <?php echo $item['nama_produk']; ?>
+        <?php echo orderEsc($item['nama_produk']); ?>
     </h3>
 
     <p>
@@ -144,7 +99,8 @@ $detail = mysqli_query($conn, "
     lihat pesanan saya
 </a>
 
-<?php if ($pesanan['status'] == 'menunggu') { ?>
+<?php foreach($pesanan['payments'] as $pay): ?><p>Pembayaran: <?= orderEsc($pay['metode_pembayaran']) ?> — <?= orderEsc($pay['status_pembayaran']) ?></p><?php endforeach; ?>
+<?php if ($pesanan['status'] == 'menunggu' && (!$pesanan['payments'] || $pesanan['payments'][0]['status_pembayaran']==='ditolak')) { ?>
 
     <br><br>
 

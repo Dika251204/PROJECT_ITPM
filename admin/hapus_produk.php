@@ -1,36 +1,9 @@
 <?php
-
-session_start();
-
-include "../koneksi.php";
-
-if (!isset($_SESSION['id_user'])) {
-    header("Location: ../auth/login.php");
-    exit;
-}
-
-if ($_SESSION['role'] != 'admin') {
-    echo "akses ditolak";
-    exit;
-}
-
-if (!isset($_GET['id'])) {
-    header("Location: produk.php");
-    exit;
-}
-
-$id_produk = $_GET['id'];
-
-$query = mysqli_query($conn, "
-    delete from produk
-    where id_produk = '$id_produk'
-");
-
-if (!$query) {
-    die("produk gagal dihapus: " . mysqli_error($conn));
-}
-
-header("Location: produk.php");
-exit;
-
-?>
+require_once __DIR__.'/../api/ecommerce/catalog_service.php';
+$actor=catalogWebActor('admin');
+$conn=apiDatabase();
+try {
+    requireMethod('GET','POST');
+    if($_SERVER['REQUEST_METHOD']==='GET'){ $id=catalogId($_GET['id']??null);productGet($id,$actor);catalogConfirm('Hapus produk?',['id'=>$id],'produk.php'); }
+    authFormCsrf();productDelete($actor,catalogId($_POST['id']??null));header('Location: produk.php');exit;
+} catch(Throwable $e){authFormError($e);}

@@ -1,11 +1,7 @@
 <?php
-session_start();
-include "../koneksi.php";
-
-if (!isset($_SESSION['role']) || $_SESSION['role'] != 'admin') {
-    die("Akses ditolak!");
-}
-
+require_once __DIR__.'/../api/ecommerce/catalog_service.php';
+$actor=catalogWebActor('admin');
+$conn=apiDatabase();
 $query = mysqli_query($conn, "SELECT * FROM kategori ORDER BY id_kategori DESC");
 ?>
 
@@ -26,6 +22,7 @@ $query = mysqli_query($conn, "SELECT * FROM kategori ORDER BY id_kategori DESC")
 <h3>Tambah Kategori</h3>
 
 <form action="proses_kategori.php" method="POST">
+    <?= catalogHidden() ?>
     <label>Nama Kategori:</label><br>
     <input type="text" name="nama_kategori" required>
     <button type="submit" name="tambah">Tambah</button>

@@ -4,7 +4,7 @@ session_start();
 
 include "koneksi.php";
 
-$query = mysqli_query($conn, "select * from produk order by id_produk desc");
+$query = mysqli_query($conn, "select * from produk where status = 'disetujui' order by id_produk desc");
 
 ?>
 
@@ -49,11 +49,11 @@ $query = mysqli_query($conn, "select * from produk order by id_produk desc");
     <div>
 
         <h3>
-            <?php echo $produk['nama_produk']; ?>
+            <?php echo htmlspecialchars($produk['nama_produk'], ENT_QUOTES, 'UTF-8'); ?>
         </h3>
 
         <p>
-            <?php echo $produk['deskripsi']; ?>
+            <?php echo htmlspecialchars($produk['deskripsi'], ENT_QUOTES, 'UTF-8'); ?>
         </p>
 
         <p>

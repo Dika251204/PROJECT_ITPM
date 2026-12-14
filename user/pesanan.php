@@ -1,32 +1,6 @@
 <?php
-
-session_start();
-
-include "../koneksi.php";
-
-if (!isset($_SESSION['id_user'])) {
-    header("Location: ../auth/login.php");
-    exit;
-}
-
-if ($_SESSION['role'] != 'user') {
-    echo "akses ditolak";
-    exit;
-}
-
-$id_user = $_SESSION['id_user'];
-
-$query = mysqli_query($conn, "
-    select
-        id_pesanan,
-        tanggal_pesanan,
-        total_harga,
-        status
-    from pesanan
-    where id_user = '$id_user'
-    order by id_pesanan desc
-");
-
+require_once __DIR__.'/../api/ecommerce/order_service.php';
+try{$actor=orderWebActor('user','../auth/login.php');$list=orderList($actor,$_GET);$query=$list['items'];}catch(Throwable $e){authFormError($e);}
 ?>
 
 <!DOCTYPE html>
@@ -57,12 +31,12 @@ $query = mysqli_query($conn, "
 
 <p>
     nama:
-    <?php echo $_SESSION['nama']; ?>
+    <?php echo orderEsc($actor['nama']); ?>
 </p>
 
 <hr>
 
-<?php if (mysqli_num_rows($query) == 0) { ?>
+<?php if (count($query) == 0) { ?>
 
     <p>
         belum ada pesanan.
@@ -74,7 +48,7 @@ $query = mysqli_query($conn, "
 
 <?php } else { ?>
 
-    <?php while ($pesanan = mysqli_fetch_assoc($query)) { ?>
+    <?php foreach ($query as $pesanan) { ?>
 
         <div>
 
@@ -84,7 +58,7 @@ $query = mysqli_query($conn, "
 
             <p>
                 tanggal:
-                <?php echo $pesanan['tanggal_pesanan']; ?>
+                <?php echo orderEsc($pesanan['tanggal_pesanan']); ?>
             </p>
 
             <p>
@@ -95,7 +69,7 @@ $query = mysqli_query($conn, "
             <p>
                 status:
                 <strong>
-                    <?php echo $pesanan['status']; ?>
+                    <?php echo orderEsc($pesanan['status']); ?>
                 </strong>
             </p>
 
@@ -111,6 +85,10 @@ $query = mysqli_query($conn, "
 
 <?php } ?>
 
+<form method="get"><label>Status <select name="status"><option value="">Semua</option><?php foreach(orderStatuses() as $s): ?><option value="<?= orderEsc($s) ?>" <?= ($s===($_GET['status']??''))?'selected':'' ?>><?= orderEsc($s) ?></option><?php endforeach; ?></select></label><button>Filter</button></form>
+<p>Halaman <?= $list['page'] ?> dari <?= max(1,$list['total_pages']) ?></p>
+<?php if($list['page']>1): ?><a href="?<?= orderEsc(http_build_query(['status'=>$_GET['status']??'','page'=>$list['page']-1])) ?>">Sebelumnya</a><?php endif; ?>
+<?php if($list['page']<$list['total_pages']): ?><a href="?<?= orderEsc(http_build_query(['status'=>$_GET['status']??'','page'=>$list['page']+1])) ?>">Berikutnya</a><?php endif; ?>
 </body>
 
 </html>

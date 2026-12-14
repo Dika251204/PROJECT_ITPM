@@ -1,6 +1,8 @@
 <?php
 
-include "koneksi.php";
+require_once __DIR__.'/api/ecommerce/cart_service.php';
+startApiSession();
+$conn=apiDatabase();
 
 if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
     die("id produk tidak valid");
@@ -10,7 +12,7 @@ $id = (int) $_GET['id'];
 
 $query = mysqli_prepare($conn, "
     select * from produk
-    where id_produk = ?
+    where id_produk = ? AND status = 'disetujui'
 ");
 
 mysqli_stmt_bind_param($query, "i", $id);
@@ -81,9 +83,11 @@ if (!$produk) {
 
 <?php if ($produk['stok'] > 0) { ?>
 
-    <a href="tambah_keranjang.php?id=<?php echo (int) $produk['id_produk']; ?>">
-        tambah ke keranjang
-    </a>
+    <form method="post" action="tambah_keranjang.php" style="display:inline">
+<input type="hidden" name="csrf_token" value="<?= cartFormToken() ?>">
+<input type="hidden" name="id_produk" value="<?= (int)$produk['id_produk'] ?>">
+<button type="submit">tambah ke keranjang</button>
+</form>
 
 <?php } else { ?>
 

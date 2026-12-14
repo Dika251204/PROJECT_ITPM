@@ -1,31 +1,9 @@
 <?php
-session_start();
-include "../koneksi.php";
-
-if (!isset($_SESSION['id_user']) || $_SESSION['role'] != 'penjual') {
-    header("Location: ../auth/login.php");
-    exit;
-}
-
-$id_produk = (int) $_GET['id'];
-$id_penjual = $_SESSION['id_user'];
-
-$stmt = mysqli_prepare($conn, 
-    "SELECT * FROM produk 
-     WHERE id_produk = ? AND id_penjual = ?"
-);
-
-mysqli_stmt_bind_param($stmt, "ii", $id_produk, $id_penjual);
-mysqli_stmt_execute($stmt);
-
-$result = mysqli_stmt_get_result($stmt);
-$produk = mysqli_fetch_assoc($result);
-
-if (!$produk) {
-    die("Produk tidak ditemukan.");
-}
-
-$kategori = mysqli_query($conn, "SELECT * FROM kategori");
+require_once __DIR__.'/../api/ecommerce/catalog_service.php';
+$actor=catalogWebActor('penjual');
+$conn=apiDatabase();
+try { $produk=productGet(catalogId($_GET['id']??null),$actor); } catch(AuthInputError $e){ authFormError($e); }
+$kategori=catalogQuery('SELECT * FROM kategori ORDER BY nama_kategori');
 ?>
 
 <!DOCTYPE html>
@@ -40,6 +18,7 @@ $kategori = mysqli_query($conn, "SELECT * FROM kategori");
 
 <form action="proses_edit_produk.php" method="POST"
       enctype="multipart/form-data">
+    <?= catalogHidden() ?>
 
     <input type="hidden" name="id_produk"
            value="<?= $produk['id_produk'] ?>">

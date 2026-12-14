@@ -1,7 +1,7 @@
 <?php
-session_start();
+require_once __DIR__ . "/../api/ecommerce/csrf.php";
+$csrf = csrfToken();
 ?>
-
 <!DOCTYPE html>
 <html>
 <head>
@@ -12,6 +12,7 @@ session_start();
 <h2>login uinma merch printhub</h2>
 
 <form action="proses_login.php" method="post">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
 
     <label>email</label><br>
     <input type="email" name="email" required>

@@ -1,19 +1,7 @@
 <?php
-
-session_start();
-
-include "../koneksi.php";
-
-if (!isset($_SESSION['id_user'])) {
-    header("Location: ../auth/login.php");
-    exit;
-}
-
-if ($_SESSION['role'] != 'admin') {
-    echo "akses ditolak";
-    exit;
-}
-
+require_once __DIR__.'/../api/ecommerce/catalog_service.php';
+$actor=catalogWebActor('admin');
+$conn=apiDatabase();
 $query = mysqli_query($conn, "
     select
         produk.id_produk,

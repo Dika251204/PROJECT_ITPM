@@ -1,19 +1,7 @@
 <?php
-
-session_start();
-
-include "../koneksi.php";
-
-if (!isset($_SESSION['id_user'])) {
-    header("Location: ../auth/login.php");
-    exit;
-}
-
-if ($_SESSION['role'] != 'admin') {
-    echo "akses ditolak";
-    exit;
-}
-
+require_once __DIR__.'/../api/ecommerce/catalog_service.php';
+$actor=catalogWebActor('admin');
+$conn=apiDatabase();
 $query_kategori = mysqli_query($conn, "
     select *
     from kategori
@@ -43,6 +31,7 @@ $query_kategori = mysqli_query($conn, "
 <h1>tambah produk</h1>
 
 <form action="proses_tambah_produk.php" method="post" enctype="multipart/form-data">
+    <?= catalogHidden() ?>
 
     <label>kategori</label>
     <br>
@@ -53,7 +42,7 @@ $query_kategori = mysqli_query($conn, "
         <?php while ($kategori = mysqli_fetch_assoc($query_kategori)) { ?>
 
             <option value="<?php echo $kategori['id_kategori']; ?>">
-                <?php echo $kategori['nama_kategori']; ?>
+                <?php echo htmlspecialchars($kategori['nama_kategori'], ENT_QUOTES, 'UTF-8'); ?>
             </option>
 
         <?php } ?>
