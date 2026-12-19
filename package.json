@@ -1,0 +1,19 @@
+{
+  "name": "pusat-mercis-uinma",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.24.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @mercis/web --filter @mercis/api dev",
+    "check": "pnpm --filter @mercis/api db:generate && pnpm -r --if-present typecheck",
+    "build": "pnpm --filter @mercis/web build",
+    "test": "pnpm --filter @mercis/api test",
+    "db:deploy": "pnpm --filter @mercis/api db:deploy",
+    "start": "pnpm --filter @mercis/api start",
+    "start:local": "pnpm --filter @mercis/api start:local",
+    "test:navigation": "node --test scripts/navigation.test.mjs"
+  }
+}

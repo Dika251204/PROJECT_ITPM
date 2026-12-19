@@ -1,0 +1,46 @@
+{
+  "name": "@mercis/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "db:generate": "prisma generate",
+    "db:deploy": "prisma migrate deploy",
+    "db:validate": "prisma validate",
+    "admin:create": "tsx src/create-admin.ts",
+    "test:auth": "tsx --test tests/auth.integration.ts",
+    "test:marketplace": "tsx --test tests/marketplace.integration.ts",
+    "test:commerce": "tsx --test tests/commerce.integration.ts",
+    "test:payments": "tsx --test tests/payments.integration.ts",
+    "test:print": "tsx --test tests/print.integration.ts",
+    "test:operations": "tsx --test tests/operations.integration.ts",
+    "test:business": "tsx --test tests/business.integration.ts",
+    "test:promo": "tsx --test tests/promo.integration.ts",
+    "start:local": "tsx src/start-local.ts",
+    "demo:seed": "tsx src/seed-demo.ts",
+    "db:preflight": "tsx scripts/check-db-defaults.ts",
+    "db:verify": "tsx scripts/verify-schema.ts"
+  },
+  "dependencies": {
+    "@prisma/adapter-mariadb": "7.0.1",
+    "@prisma/client": "7.0.1",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "jpeg-js": "0.4.4",
+    "nodemailer": "10.6.7",
+    "pdf-lib": "1.17.1",
+    "tsx": "^4.20.6"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/node": "^24.0.0",
+    "@types/nodemailer": "8.0.2",
+    "prisma": "7.0.1",
+    "typescript": "5.9.3"
+  }
+}
