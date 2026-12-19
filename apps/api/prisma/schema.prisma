@@ -1,0 +1,485 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+datasource db {
+  provider = "mysql"
+}
+model AppSetting {
+  key       String   @id @db.VarChar(100)
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  @@map("app_settings")
+}
+
+enum Role {
+  BUYER
+  MERCH_VENDOR
+  PRINT_VENDOR
+  ADMIN
+}
+enum Approval {
+  PENDING
+  APPROVED
+  REJECTED
+}
+enum TokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+model User {
+  id String @id @db.VarChar(36)
+  name String @db.VarChar(120)
+  email String @unique @db.VarChar(191)
+  passwordHash String @map("password_hash") @db.VarChar(255)
+  role Role
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.DateTime(3)
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  campus CampusProfile?
+  vendor Vendor?
+  sessions Session[]
+  tokens VerificationToken[]
+  cartItems CartItem[]
+  orders Order[]
+  notifications Notification[]
+  messages OrderMessage[]
+  supportTickets SupportTicket[]
+  auditEntries AuditEntry[]
+  wishlist WishlistItem[]
+  @@map("users")
+}
+model CampusProfile {
+  userId String @id @map("user_id") @db.VarChar(36)
+  identityType String @map("identity_type") @db.VarChar(20)
+  identityNumber String @map("identity_number") @db.VarChar(50)
+  approval Approval @default(PENDING)
+  reason String? @db.VarChar(255)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@unique([identityType, identityNumber])
+  @@map("campus_profiles")
+}
+model Vendor {
+  id String @id @db.VarChar(36)
+  userId String @unique @map("user_id") @db.VarChar(36)
+  name String @db.VarChar(120)
+  address String @db.VarChar(255)
+  phone String @db.VarChar(30)
+  approval Approval @default(PENDING)
+  reason String? @db.VarChar(255)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  description String? @db.VarChar(1000)
+  products Product[]
+  orders Order[]
+  checkoutSettings VendorCheckoutSettings?
+  deliveryZones DeliveryZone[]
+  printServices PrintService[]
+  vouchers Voucher[]
+  @@map("vendors")
+}
+model Session {
+  tokenHash String @id @map("token_hash") @db.Char(64)
+  userId String @map("user_id") @db.VarChar(36)
+  expiresAt DateTime @map("expires_at") @db.DateTime(3)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+model VerificationToken {
+  tokenHash String @id @map("token_hash") @db.Char(64)
+  userId String @map("user_id") @db.VarChar(36)
+  purpose TokenPurpose
+  expiresAt DateTime @map("expires_at") @db.DateTime(3)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@index([userId,purpose])
+  @@index([expiresAt])
+  @@map("verification_tokens")
+}
+
+model Category {
+  id String @id @db.VarChar(36)
+  name String @db.VarChar(100)
+  slug String @unique @db.VarChar(100)
+  products Product[]
+  @@map("categories")
+}
+model Product {
+  id String @id @db.VarChar(36)
+  vendorId String @map("vendor_id") @db.VarChar(36)
+  categoryId String @map("category_id") @db.VarChar(36)
+  name String @db.VarChar(150)
+  description String @db.Text
+  active Boolean @default(true)
+  moderated Boolean @default(false)
+  moderationReason String? @map("moderation_reason") @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  vendor Vendor @relation(fields:[vendorId],references:[id],onDelete:Restrict)
+  category Category @relation(fields:[categoryId],references:[id],onDelete:Restrict)
+  image ProductImage?
+  variants ProductVariant[]
+  wishlist WishlistItem[]
+  reviews ProductReview[]
+  @@index([vendorId])
+  @@index([categoryId])
+  @@map("products")
+}
+model ProductImage {
+  productId String @id @map("product_id") @db.VarChar(36)
+  data Bytes @db.MediumBlob
+  product Product @relation(fields:[productId],references:[id],onDelete:Cascade)
+  @@map("product_images")
+}
+model ProductVariant {
+  id String @id @db.VarChar(36)
+  productId String @map("product_id") @db.VarChar(36)
+  name String @db.VarChar(100)
+  price Int
+  stock Int @default(0)
+  active Boolean @default(true)
+  version Int @default(0)
+  product Product @relation(fields:[productId],references:[id],onDelete:Restrict)
+  movements InventoryMovement[]
+  cartItems CartItem[]
+  orderItems OrderItem[]
+  @@unique([productId,name])
+  @@map("product_variants")
+}
+model InventoryMovement {
+  id String @id @db.VarChar(36)
+  variantId String @map("variant_id") @db.VarChar(36)
+  delta Int
+  balance Int
+  reason String @db.VarChar(50)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  variant ProductVariant @relation(fields:[variantId],references:[id],onDelete:Restrict)
+  @@index([variantId])
+  @@map("inventory_movements")
+}
+
+enum OrderKind {
+  MERCHANDISE
+  PRINT
+}
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  READY
+  COMPLETED
+  CANCELLED
+}
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  QRIS
+}
+enum PaymentStatus {
+  UNPAID
+  PAID
+}
+model CartItem {
+  buyerId String @map("buyer_id") @db.VarChar(36)
+  variantId String @map("variant_id") @db.VarChar(36)
+  quantity Int
+  buyer User @relation(fields:[buyerId], references:[id], onDelete:Cascade)
+  variant ProductVariant @relation(fields:[variantId], references:[id], onDelete:Restrict)
+  @@id([buyerId,variantId])
+  @@index([variantId])
+  @@map("cart_items")
+}
+model Order {
+  id String @id @db.VarChar(36)
+  buyerId String @map("buyer_id") @db.VarChar(36)
+  vendorId String @map("vendor_id") @db.VarChar(36)
+  requestKey String @map("request_key") @db.VarChar(36)
+  kind OrderKind @default(MERCHANDISE)
+  status OrderStatus @default(PENDING)
+  paymentMethod PaymentMethod @default(CASH) @map("payment_method")
+  paymentStatus PaymentStatus @default(UNPAID) @map("payment_status")
+  subtotal Int
+  shippingFee Int @default(0) @map("shipping_fee")
+  discountAmount Int @default(0) @map("discount_amount")
+  voucherId String? @map("voucher_id") @db.VarChar(36)
+  voucherCode String? @map("voucher_code") @db.VarChar(30)
+  voucher Voucher? @relation(fields:[voucherId],references:[id],onDelete:Restrict)
+  total Int
+  pickupAddress String @map("pickup_address") @db.VarChar(255)
+  vendorName String @map("vendor_name") @db.VarChar(120)
+  note String @default("") @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  buyer User @relation(fields:[buyerId],references:[id],onDelete:Restrict)
+  vendor Vendor @relation(fields:[vendorId],references:[id],onDelete:Restrict)
+  items OrderItem[]
+  history OrderStatusHistory[]
+  fulfillment Fulfillment @default(PICKUP)
+  deliveryAddress String? @map("delivery_address") @db.VarChar(500)
+  deliveryZoneId String? @map("delivery_zone_id") @db.VarChar(36)
+  deliveryZoneName String? @map("delivery_zone_name") @db.VarChar(100)
+  expiresAt DateTime? @map("expires_at") @db.DateTime(3)
+  commissionBps Int @default(0) @map("commission_bps")
+  commissionAmount Int @default(0) @map("commission_amount")
+  payment OrderPayment?
+  printDetail PrintOrderDetail?
+  printDocument PrintDocument?
+  messages OrderMessage[]
+  notifications Notification[]
+  supportTickets SupportTicket[]
+  productReviews ProductReview[]
+  printReview PrintReview?
+  @@index([status,expiresAt])
+  @@index([voucherId,status,buyerId])
+  @@unique([buyerId,requestKey])
+  @@index([buyerId,createdAt])
+  @@index([vendorId,createdAt])
+  @@map("orders")
+}
+model OrderItem {
+  id String @id @db.VarChar(36)
+  orderId String @map("order_id") @db.VarChar(36)
+  variantId String @map("variant_id") @db.VarChar(36)
+  productName String @map("product_name") @db.VarChar(150)
+  variantName String @map("variant_name") @db.VarChar(100)
+  unitPrice Int @map("unit_price")
+  quantity Int
+  subtotal Int
+  order Order @relation(fields:[orderId],references:[id],onDelete:Cascade)
+  variant ProductVariant @relation(fields:[variantId],references:[id],onDelete:Restrict)
+  @@index([orderId])
+  @@index([variantId])
+  @@map("order_items")
+}
+model OrderStatusHistory {
+  id String @id @db.VarChar(36)
+  orderId String @map("order_id") @db.VarChar(36)
+  status OrderStatus
+  actorId String @map("actor_id") @db.VarChar(36)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  order Order @relation(fields:[orderId],references:[id],onDelete:Cascade)
+  @@index([orderId])
+  @@map("order_status_histories")
+}
+
+
+enum Fulfillment {
+  PICKUP
+  DELIVERY
+}
+enum ProofStatus {
+  NONE
+  SUBMITTED
+  REJECTED
+  VERIFIED
+}
+model VendorCheckoutSettings {
+  vendorId String @id @map("vendor_id") @db.VarChar(36)
+  bankInstructions String @default("") @map("bank_instructions") @db.VarChar(500)
+  qrisInstructions String @default("") @map("qris_instructions") @db.VarChar(500)
+  qrisImage Bytes? @map("qris_image") @db.MediumBlob
+  vendor Vendor @relation(fields:[vendorId],references:[id],onDelete:Cascade)
+  @@map("vendor_checkout_settings")
+}
+model DeliveryZone {
+  id String @id @db.VarChar(36)
+  vendorId String @map("vendor_id") @db.VarChar(36)
+  name String @db.VarChar(100)
+  fee Int
+  active Boolean @default(true)
+  vendor Vendor @relation(fields:[vendorId],references:[id],onDelete:Cascade)
+  @@unique([vendorId,name])
+  @@map("delivery_zones")
+}
+model OrderPayment {
+  orderId String @id @map("order_id") @db.VarChar(36)
+  instructions String @db.VarChar(500)
+  qrisImage Bytes? @map("qris_image") @db.MediumBlob
+  proof Bytes? @db.MediumBlob
+  proofRevision String? @map("proof_revision") @db.VarChar(36)
+  submissions PaymentSubmission[]
+  proofStatus ProofStatus @default(NONE) @map("proof_status")
+  rejectionReason String? @map("rejection_reason") @db.VarChar(255)
+  submittedAt DateTime? @map("submitted_at") @db.DateTime(3)
+  verifiedAt DateTime? @map("verified_at") @db.DateTime(3)
+  order Order @relation(fields:[orderId],references:[id],onDelete:Cascade)
+  @@map("order_payments")
+}
+
+model PrintService {
+  id String @id @db.VarChar(36)
+  vendorId String @map("vendor_id") @db.VarChar(36)
+  name String @db.VarChar(120)
+  paper String @db.VarChar(30)
+  pricePerPage Int @map("price_per_page")
+  bindingFee Int @map("binding_fee")
+  active Boolean @default(true)
+  vendor Vendor @relation(fields:[vendorId],references:[id],onDelete:Cascade)
+  reviews PrintReview[]
+  @@unique([vendorId,name])
+  @@map("print_services")
+}
+model PrintOrderDetail {
+  checkedAt DateTime? @map("checked_at") @db.DateTime(3)
+  orderId String @id @map("order_id") @db.VarChar(36)
+  serviceId String @map("service_id") @db.VarChar(36)
+  serviceName String @map("service_name") @db.VarChar(120)
+  paper String @db.VarChar(30)
+  pages Int
+  copies Int
+  binding Boolean
+  pricePerPage Int @map("price_per_page")
+  bindingFee Int @map("binding_fee")
+  order Order @relation(fields:[orderId],references:[id],onDelete:Cascade)
+  @@map("print_order_details")
+}
+model PrintDocument {
+  orderId String @id @map("order_id") @db.VarChar(36)
+  filename String @db.VarChar(150)
+  size Int
+  sha256 String @db.Char(64)
+  data Bytes? @db.MediumBlob
+  order Order @relation(fields:[orderId],references:[id],onDelete:Cascade)
+  @@map("print_documents")
+}
+
+enum TicketStatus {
+  OPEN
+  RESOLVED
+}
+model OrderMessage {
+  id String @id @db.VarChar(36)
+  orderId String @map("order_id") @db.VarChar(36)
+  senderId String @map("sender_id") @db.VarChar(36)
+  body String @db.VarChar(1000)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  order Order @relation(fields:[orderId],references:[id],onDelete:Cascade)
+  sender User @relation(fields:[senderId],references:[id],onDelete:Cascade)
+  @@index([orderId,createdAt,id])
+  @@index([senderId])
+  @@map("order_messages")
+}
+model SupportTicket {
+  id String @id @db.VarChar(36)
+  userId String @map("user_id") @db.VarChar(36)
+  orderId String? @map("order_id") @db.VarChar(36)
+  subject String @db.VarChar(120)
+  body String @db.VarChar(2000)
+  status TicketStatus @default(OPEN)
+  response String? @db.VarChar(2000)
+  resolvedAt DateTime? @map("resolved_at") @db.DateTime(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  order Order? @relation(fields:[orderId],references:[id],onDelete:SetNull)
+  notifications Notification[]
+  @@index([userId,createdAt])
+  @@index([status,createdAt])
+  @@index([orderId])
+  @@map("support_tickets")
+}
+model Notification {
+  id String @id @db.VarChar(36)
+  userId String @map("user_id") @db.VarChar(36)
+  orderId String? @map("order_id") @db.VarChar(36)
+  ticketId String? @map("ticket_id") @db.VarChar(36)
+  title String @db.VarChar(150)
+  body String @db.VarChar(500)
+  readAt DateTime? @map("read_at") @db.DateTime(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  order Order? @relation(fields:[orderId],references:[id],onDelete:Cascade)
+  ticket SupportTicket? @relation(fields:[ticketId],references:[id],onDelete:Cascade)
+  @@index([userId,createdAt])
+  @@index([userId,readAt])
+  @@index([orderId])
+  @@index([ticketId])
+  @@map("notifications")
+}
+model AuditEntry {
+  id String @id @db.VarChar(36)
+  actorId String @map("actor_id") @db.VarChar(36)
+  action String @db.VarChar(60)
+  targetId String @map("target_id") @db.VarChar(36)
+  detail String @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  actor User @relation(fields:[actorId],references:[id],onDelete:Cascade)
+  @@index([createdAt,id])
+  @@index([actorId])
+  @@map("audit_entries")
+}
+
+
+model PaymentSubmission {
+  id String @id @db.VarChar(36)
+  orderId String @map("order_id") @db.VarChar(36)
+  proof Bytes @db.MediumBlob
+  status ProofStatus
+  submittedAt DateTime @default(now()) @map("submitted_at") @db.DateTime(3)
+  reviewedAt DateTime? @map("reviewed_at") @db.DateTime(3)
+  reviewerId String? @map("reviewer_id") @db.VarChar(36)
+  rejectionReason String? @map("rejection_reason") @db.VarChar(255)
+  payment OrderPayment @relation(fields:[orderId],references:[orderId],onDelete:Cascade)
+  @@index([orderId,submittedAt])
+  @@map("payment_submissions")
+}
+
+model WishlistItem {
+  buyerId String @map("buyer_id") @db.VarChar(36)
+  productId String @map("product_id") @db.VarChar(36)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  buyer User @relation(fields:[buyerId],references:[id],onDelete:Cascade)
+  product Product @relation(fields:[productId],references:[id],onDelete:Cascade)
+  @@id([buyerId,productId])
+  @@index([buyerId,createdAt])
+  @@index([productId])
+  @@map("wishlist_items")
+}
+
+model ProductReview {
+  id String @id @db.VarChar(36)
+  orderId String @map("order_id") @db.VarChar(36)
+  productId String @map("product_id") @db.VarChar(36)
+  rating Int
+  comment String @db.VarChar(1000)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  order Order @relation(fields:[orderId],references:[id],onDelete:Cascade)
+  product Product @relation(fields:[productId],references:[id],onDelete:Restrict)
+  @@unique([orderId,productId])
+  @@index([productId,createdAt])
+  @@map("product_reviews")
+}
+
+model PrintReview {
+  orderId String @id @map("order_id") @db.VarChar(36)
+  serviceId String @map("service_id") @db.VarChar(36)
+  rating Int
+  comment String @db.VarChar(1000)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+  order Order @relation(fields:[orderId],references:[id],onDelete:Cascade)
+  service PrintService @relation(fields:[serviceId],references:[id],onDelete:Restrict)
+  @@index([serviceId,createdAt])
+  @@map("print_reviews")
+}
+
+enum VoucherKind {
+  FIXED
+  PERCENT
+}
+model Voucher {
+  id String @id @db.VarChar(36)
+  vendorId String @map("vendor_id") @db.VarChar(36)
+  code String @db.VarChar(30)
+  kind VoucherKind
+  amount Int
+  minSubtotal Int @map("min_subtotal")
+  maxUses Int @map("max_uses")
+  active Boolean @default(true)
+  expiresAt DateTime? @map("expires_at") @db.DateTime(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  vendor Vendor @relation(fields:[vendorId],references:[id],onDelete:Cascade)
+  orders Order[]
+  @@unique([vendorId,code])
+  @@index([vendorId,createdAt])
+  @@map("vouchers")
+}
