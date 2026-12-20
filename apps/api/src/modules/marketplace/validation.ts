@@ -1,0 +1,7 @@
+import jpeg from 'jpeg-js'
+export const fail=(status:number,message:string):never=>{throw Object.assign(new Error(message),{status})}
+export function text(v:unknown,min:number,max:number,label:string){if(typeof v!=='string'||v.trim().length<min||v.trim().length>max)return fail(400,`${label} tidak valid`);return v.trim()}
+export function number(v:unknown,min:number,max:number,label:string){if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||v>max)return fail(400,`${label} tidak valid`);return v}
+export function bool(v:unknown,label:string){if(typeof v!=='boolean')return fail(400,`${label} tidak valid`);return v}
+export function imageData(v:unknown){if(typeof v!=='string'||v.length>204800||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v))return fail(400,'Foto harus JPEG, maksimal 150 KB');const b=Buffer.from(v.slice(23),'base64');if(b.length<4||b.length>153600||b[0]!==255||b[1]!==216||b[2]!==255||b[b.length-2]!==255||b[b.length-1]!==217)return fail(400,'Format JPEG tidak valid');try{const decoded=jpeg.decode(b,{useTArray:true,maxResolutionInMP:4,maxMemoryUsageInMB:32,tolerantDecoding:false});if(!decoded.width||!decoded.height||decoded.width>2000||decoded.height>2000)throw Error('dimensions')}catch{return fail(400,'Foto JPEG rusak atau dimensinya terlalu besar')}return new Uint8Array(b)}
+export function variantInput(b:Record<string,unknown>){return {name:text(b.name,1,100,'Varian'),price:number(b.price,1,100000000,'Harga'),stock:number(b.stock,0,1000000,'Stok'),active:bool(b.active,'Status')}}
