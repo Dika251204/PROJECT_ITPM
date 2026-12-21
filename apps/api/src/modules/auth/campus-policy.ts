@@ -26,3 +26,28 @@ export function campusIdentityError(
 
   return null
 }
+
+export function canAutoApproveCampusBuyer(user:{
+  role:string;
+  email:string;
+  emailVerifiedAt:Date|null;
+  active:boolean;
+  campus:{
+    identityType:string;
+    identityNumber:string;
+    approval:string;
+  }|null;
+}):boolean {
+  const campus=user.campus;
+  return user.role==='BUYER'
+    && user.active
+    && !user.emailVerifiedAt
+    && campus!==null
+    && campus.approval==='PENDING'
+    && ['NIM','NIP','ID_KAMPUS'].includes(campus.identityType)
+    && campusIdentityError(
+      user.email,
+      campus.identityType,
+      campus.identityNumber
+    )===null;
+}
