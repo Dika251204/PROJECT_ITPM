@@ -4,7 +4,7 @@ import { audit, notify } from '../operations/events'
 import { randomUUID } from 'node:crypto'
 import type { PrismaClient } from '../../generated/prisma/client'
 import { hashPassword, verifyPassword, token, hashToken } from './security'
-import { campusIdentityError } from './campus-policy'
+import { campusIdentityError, canAutoApproveCampusBuyer } from './campus-policy'
 
 function assertCampusPolicy(email:string, type:string, number:string) {
   if(process.env.NODE_ENV !== 'production') return
@@ -49,7 +49,27 @@ export function authRouter(db:()=>PrismaClient){
   router.post('/auth/resend-verification',limit,async(req,res)=>{assertLocalMail();const u=await session(req);if(!u.emailVerifiedAt)await issue(u.id,u.email,'VERIFY_EMAIL');res.json({ok:true,message:'Permintaan verifikasi diproses.'})})
   router.post('/auth/forgot-password',limit,async(req,res)=>{assertLocalMail();const email=emailInput(req.body?.email);const u=await db().user.findUnique({where:{email}});if(u?.active&&u.emailVerifiedAt)await issue(u.id,u.email,'RESET_PASSWORD');res.json({ok:true,message:'Jika akun memenuhi syarat, tautan reset akan dikirim.'})})
   async function consume(raw:unknown,purpose:'VERIFY_EMAIL'|'RESET_PASSWORD',newPassword?:string){const value=input(raw,64,64,'Token');if(!/^[a-f0-9]{64}$/.test(value))return fail(400,'Token tidak valid');const key=hashToken(value);const passwordHash=newPassword?await hashPassword(newPassword):undefined;
-    await db().$transaction(async tx=>{const t=await tx.verificationToken.findUnique({where:{tokenHash:key},include:{user:true}});if(!t||t.purpose!==purpose||t.expiresAt<=new Date()||!t.user.active)return fail(400,'Token tidak berlaku atau sudah digunakan');const removed=await tx.verificationToken.deleteMany({where:{tokenHash:key,purpose,expiresAt:{gt:new Date()}}});if(removed.count!==1)return fail(400,'Token sudah digunakan');if(purpose==='VERIFY_EMAIL'){await tx.user.update({where:{id:t.userId},data:{emailVerifiedAt:t.user.emailVerifiedAt||new Date()}})}else{await tx.user.update({where:{id:t.userId},data:{passwordHash}});await tx.session.deleteMany({where:{userId:t.userId}});await tx.verificationToken.deleteMany({where:{userId:t.userId,purpose}})}})
+    await db().$transaction(async tx=>{const t=await tx.verificationToken.findUnique({where:{tokenHash:key},include:{user:{include:{campus:true}}}});if(!t||t.purpose!==purpose||t.expiresAt<=new Date()||!t.user.active)return fail(400,'Token tidak berlaku atau sudah digunakan');const removed=await tx.verificationToken.deleteMany({where:{tokenHash:key,purpose,expiresAt:{gt:new Date()}}});if(removed.count!==1)return fail(400,'Token sudah digunakan');if(purpose==='VERIFY_EMAIL'){await tx.user.update({
+      where:{id:t.userId},
+      data:{emailVerifiedAt:t.user.emailVerifiedAt||new Date()}
+    });
+    const campus=t.user.campus;
+    if(campus&&canAutoApproveCampusBuyer(t.user)){
+      const approved=await tx.campusProfile.updateMany({
+        where:{
+          userId:t.userId,
+          approval:'PENDING',
+          identityType:campus.identityType,
+          identityNumber:campus.identityNumber
+        },
+        data:{approval:'APPROVED',reason:null}
+      });
+      if(approved.count===1){
+        await notify(tx,t.userId,
+          'Akun pembeli disetujui',
+          'Email dan identitas kampus telah diverifikasi. Akun Anda sudah aktif.');
+      }
+    }}else{await tx.user.update({where:{id:t.userId},data:{passwordHash}});await tx.session.deleteMany({where:{userId:t.userId}});await tx.verificationToken.deleteMany({where:{userId:t.userId,purpose}})}})
   }
   router.post('/auth/verify-email',limit,async(req,res)=>{await consume(req.body?.token,'VERIFY_EMAIL');res.json({ok:true,message:'Email terverifikasi.'})})
   router.post('/auth/reset-password',limit,async(req,res)=>{await consume(req.body?.token,'RESET_PASSWORD',passwordInput(req.body?.password));res.clearCookie(cookieName,cookieOptions());res.json({ok:true,message:'Password diperbarui. Silakan masuk kembali.'})})
