@@ -12,7 +12,12 @@ function reader(engine='InnoDB',missing=false,checks=1n){
  return {$queryRaw:async(strings:TemplateStringsArray)=>{
    const query=strings.join('')
    if(query.includes('foreign_key_checks'))return [{globalChecks:checks,sessionChecks:checks}]
-   if(query.includes('information_schema.TABLES'))return tables.map(name=>({name,engine}))
+   if(query.includes('information_schema.TABLES')){
+   assert.ok(query.includes('CAST(TABLE_NAME AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS name'))
+   assert.ok(query.includes('CAST(ENGINE AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS engine'))
+   return tables.map(name=>({name,engine}))
+   }
+   assert.ok(query.includes('CAST(CONSTRAINT_NAME AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS name'))
    return (missing?keys.slice(1):keys).map(name=>({name}))
  }} as unknown as Parameters<typeof assertTransactionalSchema>[0]
 }

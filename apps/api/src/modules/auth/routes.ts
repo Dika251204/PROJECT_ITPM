@@ -4,6 +4,13 @@ import { audit, notify } from '../operations/events'
 import { randomUUID } from 'node:crypto'
 import type { PrismaClient } from '../../generated/prisma/client'
 import { hashPassword, verifyPassword, token, hashToken } from './security'
+import { campusIdentityError } from './campus-policy'
+
+function assertCampusPolicy(email:string, type:string, number:string) {
+  if(process.env.NODE_ENV !== 'production') return
+  const error = campusIdentityError(email,type,number)
+  if(error) fail(400,error)
+}
 import { assertLocalMail, sendLocalMail, allowedAppOrigins } from './mail'
 const cookieName='mercis_session'
 const lifetime=7*24*60*60*1000
@@ -25,11 +32,13 @@ export function authRouter(db:()=>PrismaClient){
   async function admin(req:Request){const u=await session(req);if(u.role!=='ADMIN'||!u.emailVerifiedAt)fail(403,'Akses administrator diperlukan');return u}
   async function issue(userId:string,email:string,purpose:'VERIFY_EMAIL'|'RESET_PASSWORD') {const raw=token();await db().verificationToken.create({data:{tokenHash:hashToken(raw),userId,purpose,expiresAt:new Date(Date.now()+(purpose==='VERIFY_EMAIL'?24*60:30)*60*1000)}});try{await sendLocalMail(email,purpose,raw)}catch(e){await db().verificationToken.deleteMany({where:{tokenHash:hashToken(raw)}});throw e}}
   router.post('/auth/register',limit,async(req,res)=>{
-    assertLocalMail();const b=req.body||{};const name=input(b.name,2,120,'Nama'),email=emailInput(b.email),password=passwordInput(b.password);const role=b.role;
+    assertLocalMail();const b=req.body||{};const name=input(b.name,2,120,'Nama'),email=emailInput(b.email);const role=b.role;
     if(role!=='BUYER'&&role!=='MERCH_VENDOR'&&role!=='PRINT_VENDOR')return fail(400,'Jenis akun tidak valid');
-    const id=randomUUID();const passwordHash=await hashPassword(password);
     const campus=role==='BUYER'?{identityType:input(b.identityType,2,20,'Jenis identitas'),identityNumber:input(b.identityNumber,3,50,'Nomor identitas')}:undefined;
     if(campus&&!['NIM','NIP','ID_KAMPUS'].includes(campus.identityType))return fail(400,'Jenis identitas tidak valid');
+    if(campus) assertCampusPolicy(email,campus.identityType,campus.identityNumber);
+    const password=passwordInput(b.password);
+    const id=randomUUID();const passwordHash=await hashPassword(password);
     const vendor=role!=='BUYER'?{id:randomUUID(),name:input(b.shopName,2,120,'Nama toko'),address:input(b.address,5,255,'Alamat'),phone:input(b.phone,7,30,'Nomor telepon')}:undefined;
     try{await db().user.create({data:{id,name,email,passwordHash,role,...(campus?{campus:{create:campus}}:{}),...(vendor?{vendor:{create:vendor}}:{})}})}catch(e){if((e as {code?:string}).code==='P2002')return fail(409,'Email atau identitas sudah terdaftar');throw e}
     await issue(id,email,'VERIFY_EMAIL');res.status(201).json({ok:true,message:'Pendaftaran berhasil. Periksa email verifikasi.'})
@@ -47,11 +56,17 @@ export function authRouter(db:()=>PrismaClient){
   router.patch('/users/me',async(req,res)=>{const u=await session(req);const name=input(req.body?.name,2,120,'Nama');const next=await db().user.update({where:{id:u.id},data:{name},include});res.json({ok:true,user:publicUser(next)})})
   router.get('/admin/applications',async(req,res)=>{await admin(req);const p=pageOptions(req.query.page);const result=paged(await db().user.findMany({where:{role:{not:'ADMIN'}},include,orderBy,skip:p.skip,take:p.take}),p);res.json({ok:true,users:result.items.map(publicUser),page:result.page,hasMore:result.hasMore})})
   router.patch('/users/me/reapply',limit,async(req,res)=>{const u=await session(req);if(u.role==='ADMIN'||!u.emailVerifiedAt)return fail(403,'Verifikasi email diperlukan');const b=req.body??{};try{await db().$transaction(async tx=>{
-    if(u.role==='BUYER'&&u.campus){const identityType=input(b.identityType,2,20,'Jenis identitas'),identityNumber=input(b.identityNumber,3,50,'Identitas');if(!['NIM','NIP','ID_KAMPUS'].includes(identityType))return fail(400,'Jenis identitas tidak valid');const r=await tx.campusProfile.updateMany({where:{userId:u.id,approval:'REJECTED'},data:{identityType,identityNumber,approval:'PENDING',reason:null}});if(!r.count)return fail(409,'Pengajuan hanya bisa dilakukan ulang setelah ditolak')}
+    if(u.role==='BUYER'&&u.campus){const identityType=input(b.identityType,2,20,'Jenis identitas'),identityNumber=input(b.identityNumber,3,50,'Identitas');if(!['NIM','NIP','ID_KAMPUS'].includes(identityType))return fail(400,'Jenis identitas tidak valid');
+      assertCampusPolicy(u.email,identityType,identityNumber);
+      const r=await tx.campusProfile.updateMany({where:{userId:u.id,approval:'REJECTED'},data:{identityType,identityNumber,approval:'PENDING',reason:null}});if(!r.count)return fail(409,'Pengajuan hanya bisa dilakukan ulang setelah ditolak')}
     else if(u.vendor){const name=input(b.shopName,2,120,'Nama toko'),address=input(b.address,5,255,'Alamat'),phone=input(b.phone,7,30,'Telepon');const r=await tx.vendor.updateMany({where:{userId:u.id,approval:'REJECTED'},data:{name,address,phone,approval:'PENDING',reason:null}});if(!r.count)return fail(409,'Pengajuan hanya bisa dilakukan ulang setelah ditolak')}
     else return fail(403,'Profil tidak tersedia')
     await notify(tx,u.id,'Pengajuan ulang diterima','Administrator akan meninjau kembali data Anda.')
   })}catch(e){if((e as {code?:string}).code==='P2002')return fail(409,'Identitas sudah terdaftar');throw e}res.json({ok:true,user:publicUser(await db().user.findUniqueOrThrow({where:{id:u.id},include}))})})
-  router.patch('/admin/applications/:id',async(req,res)=>{const actor=await admin(req);const approval=req.body?.approval;if(approval!=='APPROVED'&&approval!=='REJECTED')return fail(400,'Keputusan tidak valid');const reason=approval==='REJECTED'?input(req.body?.reason,3,255,'Alasan'):null;const u=await db().user.findUnique({where:{id:String(req.params.id)},include});if(!u||u.role==='ADMIN'||!u.emailVerifiedAt)return fail(409,'Akun tidak dapat diproses sebelum verifikasi email');await db().$transaction(async tx=>{if(u.campus){const r=await tx.campusProfile.updateMany({where:{userId:u.id,approval:'PENDING'},data:{approval,reason}});if(!r.count)return fail(409,'Pengajuan sudah diproses')}else if(u.vendor){const r=await tx.vendor.updateMany({where:{userId:u.id,approval:'PENDING'},data:{approval,reason}});if(!r.count)return fail(409,'Pengajuan sudah diproses')}else return fail(404,'Pengajuan tidak ditemukan');await audit(tx,actor.id,'ACCOUNT_REVIEW',u.id,approval);await notify(tx,u.id,'Status pengajuan berubah',approval==='APPROVED'?'Pengajuan akun disetujui.':'Pengajuan akun ditolak. Periksa profil Anda.')});res.json({ok:true})})
+  router.patch('/admin/applications/:id',async(req,res)=>{const actor=await admin(req);const approval=req.body?.approval;if(approval!=='APPROVED'&&approval!=='REJECTED')return fail(400,'Keputusan tidak valid');const reason=approval==='REJECTED'?input(req.body?.reason,3,255,'Alasan'):null;const u=await db().user.findUnique({where:{id:String(req.params.id)},include});if(!u||u.role==='ADMIN'||!u.emailVerifiedAt)return fail(409,'Akun tidak dapat diproses sebelum verifikasi email');
+    if(approval==='APPROVED'&&u.campus) {
+      assertCampusPolicy(u.email,u.campus.identityType,u.campus.identityNumber)
+    }
+    await db().$transaction(async tx=>{if(u.campus){const r=await tx.campusProfile.updateMany({where:{userId:u.id,approval:'PENDING'},data:{approval,reason}});if(!r.count)return fail(409,'Pengajuan sudah diproses')}else if(u.vendor){const r=await tx.vendor.updateMany({where:{userId:u.id,approval:'PENDING'},data:{approval,reason}});if(!r.count)return fail(409,'Pengajuan sudah diproses')}else return fail(404,'Pengajuan tidak ditemukan');await audit(tx,actor.id,'ACCOUNT_REVIEW',u.id,approval);await notify(tx,u.id,'Status pengajuan berubah',approval==='APPROVED'?'Pengajuan akun disetujui.':'Pengajuan akun ditolak. Periksa profil Anda.')});res.json({ok:true})})
   return router
 }

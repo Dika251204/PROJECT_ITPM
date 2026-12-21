@@ -4,8 +4,8 @@ const requiredTables=['_prisma_migrations','app_settings','users','campus_profil
 type Reader=Pick<Prisma.TransactionClient,'$queryRaw'>
 export async function assertTransactionalSchema(db:Reader){
  const [flags]=await db.$queryRaw<{globalChecks:bigint;sessionChecks:bigint}[]>`SELECT @@GLOBAL.foreign_key_checks AS globalChecks, @@SESSION.foreign_key_checks AS sessionChecks`
- const tables=await db.$queryRaw<{name:string;engine:string}[]>`SELECT TABLE_NAME AS name, ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'`
- const relations=await db.$queryRaw<{name:string}[]>`SELECT CONSTRAINT_NAME AS name FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE()`
+ const tables=await db.$queryRaw<{name:string;engine:string}[]>`SELECT CAST(TABLE_NAME AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS name, CAST(ENGINE AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'`
+ const relations=await db.$queryRaw<{name:string}[]>`SELECT CAST(CONSTRAINT_NAME AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS name FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE()`
  const map=new Map(tables.map(t=>[t.name,t.engine])),keys=new Set(relations.map(r=>r.name))
  if(!flags||Number(flags.globalChecks)!==1||Number(flags.sessionChecks)!==1||requiredTables.some(t=>map.get(t)!=='InnoDB')||tables.some(t=>t.engine!=='InnoDB')||[...requiredKeys].some(k=>!keys.has(k)))throw Error('MySQL schema requires InnoDB and enforced foreign keys')
 }
